@@ -29,6 +29,8 @@ const I = {
 
 export default function CustomerPage() {
   const [menu, setMenu] = useState<MenuItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [menuError, setMenuError] = useState(false);
   const [cat, setCat] = useState("Sab");
   const [query, setQuery] = useState("");
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -41,7 +43,12 @@ export default function CustomerPage() {
   const [order, setOrder] = useState<Order | null>(null);
   const poll = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  useEffect(() => { fetch("/api/menu").then((r) => r.json()).then((d) => setMenu(d.menu || [])); }, []);
+  useEffect(() => {
+    fetch("/api/menu").then((r) => r.json())
+      .then((d) => setMenu(d.menu || []))
+      .catch(() => setMenuError(true))
+      .finally(() => setLoading(false));
+  }, []);
   useEffect(() => {
     if (!order || order.status === "served") return;
     poll.current = setInterval(async () => {
@@ -110,10 +117,14 @@ export default function CustomerPage() {
                   <div className="dot">{i < stepIdx ? "✓" : i + 1}</div><p>{s.label}</p>
                 </div>))}
             </div>
-            <p style={{ color: "var(--muted)", fontSize: 14 }}>
-              {order.status === "ready" ? "Aap ka khana tayyar hai, waiter la raha hai."
-                : order.status === "served" ? "Shukriya! Umeed hai khana pasand aaya."
-                : "Status khud update hota rahega, page band na karein."}</p>
+            <div className="row" style={{ flexWrap: "wrap" }}>
+              <p style={{ color: "var(--muted)", fontSize: 14 }}>
+                {order.status === "ready" ? "Aap ka khana tayyar hai, waiter la raha hai."
+                  : order.status === "served" ? "Shukriya! Umeed hai khana pasand aaya."
+                  : "Status khud update hota rahega, page band na karein."}</p>
+              {order.status === "served" && (
+                <button className="btn-ghost" onClick={() => { setOrder(null); goMenu(); }}>Naya Order Karein</button>)}
+            </div>
           </section>
         )}
 
@@ -151,6 +162,9 @@ export default function CustomerPage() {
             <button key={c} className={`cat ${cat === c ? "on" : ""}`}
               onClick={() => setCat(c)}>{c}</button>))}</div>
 
+          {loading && <div className="empty">Menu load ho raha hai…</div>}
+          {!loading && menuError && (
+            <div className="empty">Menu load nahi hua. Internet check karke page dobara kholein.</div>)}
           <div className="grid">
             {shown.map((m, i) => (
               <article className="card" key={m.id} style={{ animationDelay: `${i * 40}ms` }}>
@@ -161,20 +175,21 @@ export default function CustomerPage() {
                   {m.tag && <span className="tag">{m.tag}</span>}
                 </div>
                 <div className="card-body">
+                  <span className="c-card-cat">{m.category}</span>
                   <h3>{m.name}</h3><p>{m.description}</p>
                   <div className="row"><span className="price">{rs(m.price)}</span>
                     {cart[m.id] ? (
                       <div className="qty">
-                        <button onClick={() => setQty(m.id, cart[m.id] - 1)}>−</button>
+                        <button aria-label={`${m.name} kam karein`} onClick={() => setQty(m.id, cart[m.id] - 1)}>−</button>
                         <b>{cart[m.id]}</b>
-                        <button onClick={() => setQty(m.id, cart[m.id] + 1)}>+</button>
+                        <button aria-label={`${m.name} zyada karein`} onClick={() => setQty(m.id, cart[m.id] + 1)}>+</button>
                       </div>
-                    ) : <button className="add" onClick={() => setQty(m.id, 1)}>Add +</button>}
+                    ) : <button className="add" aria-label={`${m.name} cart mein dalein`} onClick={() => setQty(m.id, 1)}>Add +</button>}
                   </div>
                 </div>
               </article>))}
           </div>
-          {shown.length === 0 && (
+          {!loading && !menuError && shown.length === 0 && (
             <div className="empty">Is naam ki koi dish nahi mili. Doosra naam try karein.</div>)}
         </section>
 
@@ -261,8 +276,15 @@ export default function CustomerPage() {
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <h3>Aap ka order</h3>
             {cartItems.map((x) => (
-              <div className="line-item" key={x.item.id}>
-                <span>{x.item.name} × {x.qty}</span><b>{rs(x.item.price * x.qty)}</b></div>))}
+              <div className="line-item c-sheet-line" key={x.item.id}>
+                <span>{x.item.name}<small>{rs(x.item.price)} fi item</small></span>
+                <span className="qty c-sheet-qty">
+                  <button aria-label={`${x.item.name} kam karein`} onClick={() => setQty(x.item.id, x.qty - 1)}>−</button>
+                  <b>{x.qty}</b>
+                  <button aria-label={`${x.item.name} zyada karein`} onClick={() => setQty(x.item.id, x.qty + 1)}>+</button>
+                </span>
+                <b>{rs(x.item.price * x.qty)}</b></div>))}
+            {cartItems.length === 0 && <div className="empty" style={{ padding: 28 }}>Cart khaali hai.</div>}
             <div className="line-item" style={{ border: 0, fontSize: 18 }}>
               <b>Total</b><b style={{ color: "var(--amber)" }}>{rs(total)}</b></div>
             <div className="two">
@@ -276,7 +298,7 @@ export default function CustomerPage() {
             {error && <div className="err">{error}</div>}
             <div className="row" style={{ marginTop: 8 }}>
               <button className="btn-ghost" onClick={() => setSheet(false)}>Wapas</button>
-              <button className="btn" disabled={busy || !table.trim()} onClick={placeOrder}>
+              <button className="btn" disabled={busy || !table.trim() || count === 0} onClick={placeOrder}>
                 {busy ? "Bhej raha hai…" : `Order Bhejein — ${rs(total)}`}</button>
             </div>
           </div>
